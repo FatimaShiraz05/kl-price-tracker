@@ -1,5 +1,7 @@
 # KL Grocery Price Tracker
 
+**🔴 Live demo: [kl-price-tracker.streamlit.app](https://kl-price-tracker.streamlit.app)**
+
 Tracks official grocery prices across **Kuala Lumpur shops** using the government's open **PriceCatcher** data. It shows which prices are rising or falling and which shops are cheapest for each item. It produces an Excel report and a Streamlit dashboard.
 
 ![Dashboard](screenshots/dashboard.png)
