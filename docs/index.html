@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KL Grocery Price Tracker: animated demo</title>
+<meta name="description" content="Animated replay of a real run on the government's open PriceCatcher data: 363,113 Kuala Lumpur shop prices cleaned, compared and turned into rising, falling and cheapest-shop lists.">
+<style>
+  :root{
+    --bg:#f6f8fb; --card:#ffffff; --ink:#1d2733; --muted:#5d6b7a; --line:#e3e8ef;
+    --blue:#2463eb; --blue-soft:#e8efff; --green:#15803d; --green-soft:#e7f6ec;
+    --amber:#a16207; --amber-soft:#fdf3dc; --red:#b42318; --red-soft:#fdecea; --gray-soft:#eef1f5;
+    --up:#c2410c; --down:#2463eb;
+    --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+  main{max-width:1120px;margin:0 auto;padding:28px 20px 48px}
+  header h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+  header p{margin:0;color:var(--muted)}
+  .note{display:inline-block;margin-top:10px;background:var(--amber-soft);color:var(--amber);border-radius:999px;padding:3px 12px;font-size:13px}
+  .controls{display:flex;gap:10px;align-items:center;margin:22px 0 16px;flex-wrap:wrap}
+  button{font:inherit;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600}
+  .primary{background:var(--blue);color:#fff}
+  .primary:hover{filter:brightness(1.08)}
+  .secondary{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+  button:disabled{opacity:.5;cursor:default}
+  .status{color:var(--muted);font-size:14px}
+
+  .pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .stage{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;position:relative;border:2px solid transparent;transition:border-color .3s,transform .3s}
+  .stage.active{border-color:var(--blue);transform:translateY(-2px)}
+  .stage.done{border-color:var(--green)}
+  .stage .num{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .stage h3{margin:2px 0 4px;font-size:16px}
+  .stage p{margin:0;color:var(--muted);font-size:13px}
+  .stage b{display:block;font-size:22px;font-variant-numeric:tabular-nums;margin-top:4px}
+  .stage .tick{position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-size:13px;opacity:0;transform:scale(.4);transition:all .3s}
+  .stage.done .tick{opacity:1;transform:scale(1)}
+
+  .grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+  .grid>*{min-width:0}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+  .card h2{font-size:16px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+  .card h2 small{font-weight:400;color:var(--muted);font-size:13px}
+
+  .movers{display:flex;flex-direction:column;gap:5px}
+  .mv{display:grid;grid-template-columns:170px 1fr;gap:10px;align-items:center;font-size:13px;position:relative}
+  .mv .name{line-height:1.2}
+  .mv .name small{display:block;color:var(--muted);font-size:11.5px}
+  .mv .axis{position:relative;height:22px}
+  .mv .axis::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--line)}
+  .mv .b{position:absolute;top:4px;height:14px;width:0;transition:width .7s ease-out}
+  .mv .b.up{left:50%;background:var(--up);border-radius:0 4px 4px 0}
+  .mv .b.down{right:50%;background:var(--down);border-radius:4px 0 0 4px}
+  .mv .val{position:absolute;top:2px;font-size:12px;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .4s;white-space:nowrap}
+  .mv .val.show{opacity:1}
+  .mv:hover .tip{opacity:1}
+  .tip{position:absolute;left:180px;top:-34px;z-index:3;background:var(--ink);color:#fff;font-size:12px;border-radius:8px;padding:5px 9px;opacity:0;pointer-events:none;transition:opacity .15s;white-space:nowrap}
+  .sep{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:6px 0 2px}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .tab{font:inherit;font-size:12.5px;font-weight:600;border:0;border-radius:8px;padding:4px 10px;cursor:pointer;background:var(--gray-soft);color:var(--ink)}
+  .tab.on{background:var(--ink);color:#fff}
+  svg text{font-family:"Segoe UI",system-ui,sans-serif}
+  .chartwrap{position:relative}
+  .ctip{position:absolute;background:var(--ink);color:#fff;font-size:12px;border-radius:8px;padding:5px 9px;pointer-events:none;opacity:0;transition:opacity .12s;white-space:nowrap;transform:translate(-50%,-110%)}
+
+  .shops{display:flex;flex-direction:column;gap:10px}
+  .shop h4{margin:0 0 4px;font-size:13.5px}
+  .shop h4 small{color:var(--muted);font-weight:400}
+  .shop ol{margin:0;padding-left:20px;font-size:12.5px}
+  .shop li{opacity:0;transform:translateX(-8px);transition:all .35s}
+  .shop li.show{opacity:1;transform:none}
+  .shop .pct{color:var(--green);font-weight:600;font-variant-numeric:tabular-nums}
+  .issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .issues li{border-left:3px solid var(--amber);border-radius:6px;padding:5px 9px;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--line);opacity:0;transition:opacity .4s}
+  .issues li.show{opacity:1}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .row2>*{min-width:0}
+  .checks ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+  footer{margin-top:22px;color:var(--muted);font-size:13px}
+  footer a{color:var(--blue)}
+
+  @media (max-width:860px){ .pipeline{grid-template-columns:repeat(2,1fr)} .grid,.row2{grid-template-columns:1fr} }
+  @media (max-width:520px){
+    main{padding:18px 12px 36px} header h1{font-size:21px}
+    .stage{padding:10px} .stage p{display:none} .stage b{font-size:18px}
+    .mv{grid-template-columns:110px 1fr} .tip{left:0}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kuala Lumpur grocery prices: what is rising, what is falling, where it is cheapest</h1>
+    <p>A Python pipeline on the government's open PriceCatcher data (data.gov.my). It cleans 7 weeks of KL shop prices and compares the first 14 days with the last 14 days. Press play to watch one run.</p>
+    <span class="note">Replay of the real run of 10 Oct – 1 Dec 2026 · every number is from the committed output tables · open data, not shop advice</span>
+  </header>
+
+  <div class="controls">
+    <button class="primary" id="play">▶ Run the tracker</button>
+    <button class="secondary" id="reset">Reset</button>
+    <span class="status" id="status">Ready. PriceCatcher files for Oct–Dec 2026.</span>
+  </div>
+
+  <section class="pipeline" aria-label="Steps">
+    <div class="stage" id="s1"><span class="tick">✓</span><div class="num">Step 1</div><h3>KL shop prices</h3><p>Restaurants and cooked food left out</p><b id="n1">0</b></div>
+    <div class="stage" id="s2"><span class="tick">✓</span><div class="num">Step 2</div><h3>Set aside</h3><p>Below 0.2× or above 5× the KL median</p><b id="n2">0</b></div>
+    <div class="stage" id="s3"><span class="tick">✓</span><div class="num">Step 3</div><h3>Shops · items</h3><p>Weekly median per item</p><b id="n3">0 · 0</b></div>
+    <div class="stage" id="s4"><span class="tick">✓</span><div class="num">Step 4</div><h3>Compared</h3><p>≥ 30 price checks in each 14 days</p><b id="n4">0</b></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Biggest price changes <small>median, first 14 days → last 14 days</small></h2>
+      <div class="sep">Rising (35 items above +2%)</div>
+      <div class="movers" id="up"></div>
+      <div class="sep">Falling (31 items below −2%)</div>
+      <div class="movers" id="down"></div>
+      <div class="legend"><span><i style="background:var(--up)"></i>price up</span><span><i style="background:var(--down)"></i>price down</span><span>Hover a bar for RM values</span></div>
+    </div>
+    <div class="card">
+      <h2>Weekly median price <small>RM per unit, KL</small></h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="chartwrap" id="chartwrap"><svg id="chart" viewBox="0 0 420 220" width="100%" role="img" aria-label="Weekly median price"></svg><div class="ctip" id="ctip"></div></div>
+      <div style="font-size:12px;color:var(--muted)">First and last weeks are part-weeks with fewer price checks.</div>
+    </div>
+  </section>
+
+  <section class="row2">
+    <div class="card">
+      <h2>Cheapest KL shops <small>last 14 days, vs KL median</small></h2>
+      <div class="shops" id="shops"></div>
+    </div>
+    <div class="card">
+      <h2>Set aside, never silently dropped <small>27 records in the Data Issues sheet</small></h2>
+      <ul class="issues" id="issues"></ul>
+      <div class="checks" style="margin-top:12px"><ul>
+        <li><b>check_tracker.py</b> rebuilds every number without pandas groupby: ALL CHECKS PASSED</li>
+        <li>CI downloads fresh data from data.gov.my and runs the checks on every push</li>
+        <li>Money rounded half-up, the way a shop rounds (RM 10.945 → RM 10.95)</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <footer>
+    Code, Excel report and live dashboard:
+    <a href="https://github.com/FatimaShiraz05/kl-price-tracker">github.com/FatimaShiraz05/kl-price-tracker</a> ·
+    <a href="https://kl-price-tracker.streamlit.app">kl-price-tracker.streamlit.app</a>.
+    Data: PriceCatcher, KPDN via data.gov.my (open data). Shop names are as published in that data.
+  </footer>
+</main>
+
+<script>
+// Copied from the committed output tables (output/movers.parquet, weekly.parquet, KL_Price_Report.xlsx) of the 10 Oct – 1 Dec 2026 run.
+const UP = [
+  {ms:"TIMUN", en:"Cucumber, 1 kg", a:4.70, b:6.90, p:46.8},
+  {ms:"TEMBIKAI MERAH TANPA BIJI", en:"Seedless watermelon, 1 kg", a:2.99, b:4.29, p:43.5},
+  {ms:"BAYAM HIJAU", en:"Green spinach, 1 kg", a:6.00, b:8.50, p:41.7},
+  {ms:"TEMBIKAI SUSU", en:"Honeydew melon, 1 kg", a:5.40, b:7.40, p:37.0},
+  {ms:"LIMAU KASTURI", en:"Calamansi lime, 1 kg", a:7.00, b:8.99, p:28.4},
+  {ms:"KUBIS BULAT (TEMPATAN)", en:"Local cabbage, 1 kg", a:4.59, b:5.70, p:24.2},
+];
+const DOWN = [
+  {ms:"SANTAN KELAPA SEGAR (BIASA)", en:"Fresh coconut milk, 1 kg", a:10.36, b:8.59, p:-17.0},
+  {ms:"TELUR AYAM GRED B", en:"Eggs grade B, 30", a:14.85, b:12.80, p:-13.8},
+  {ms:"KACANG DAL (AUSTRALIA)", en:"Dhal lentils, 1 kg", a:5.80, b:5.00, p:-13.8},
+  {ms:"TELUR AYAM GRED C", en:"Eggs grade C, 30", a:14.20, b:12.29, p:-13.5},
+  {ms:"PISANG BERANGAN", en:"Berangan banana, 1 kg", a:7.90, b:7.00, p:-11.4},
+  {ms:"CILI MERAH - MINYAK", en:"Red chilli, 1 kg", a:14.99, b:13.39, p:-10.7},
+];
+const WEEKLY = {
+  "Cucumber":   [["10-05",4.50],["10-12",4.60],["10-19",4.99],["10-26",5.99],["11-02",6.50],["11-09",7.00],["11-16",7.50],["11-23",6.00],["11-30",5.99]],
+  "Spinach":    [["10-05",6.50],["10-12",6.00],["10-19",6.00],["10-26",6.00],["11-02",6.99],["11-09",7.00],["11-16",7.90],["11-23",8.76],["11-30",8.76]],
+  "Eggs grade B":[["10-05",14.85],["10-12",14.85],["10-19",14.80],["10-26",14.75],["11-02",14.19],["11-09",13.60],["11-16",13.20],["11-23",12.65],["11-30",12.49]],
+  "Coconut milk":[["10-12",10.36],["10-19",10.36],["10-26",10.37],["11-02",10.18],["11-09",null],["11-16",8.25],["11-23",8.50],["11-30",8.69]],
+};
+const SHOPS = [
+  {ms:"BAWANG BESAR KUNING/HOLLAND", en:"Yellow onion, 1 kg", med:4.50, list:[["MARZAN SUPERMARKET","Bandar Tun Razak",2.50,-44.4],["ST ROSYAM MART","Setiawangsa",2.65,-41.1],["ST.ROSYAM MART JAKEL SQUARE","Bukit Bintang",2.65,-41.1]]},
+  {ms:"BAWANG PUTIH IMPORT (CHINA)", en:"Garlic, imported, 1 kg", med:10.90, list:[["NSK GROCER ( QUILL CITY MALL )","Bukit Bintang",5.69,-47.8],["NSK TRADE CITY ( KUCHAI LAMA )","Seputeh",5.69,-47.8],["GIANT SETIAWANGSA","Setiawangsa",5.99,-45.0]]},
+  {ms:"CILI AKAR HIJAU", en:"Green chilli, 1 kg", med:14.50, list:[["LOTUS'S CHERAS","Cheras",7.89,-45.6],["CHECKERS CASH & CARRY ( TMN SRI SENTOSA )","Lembah Pantai",7.90,-45.5],["MARZAN SUPERMARKET","Bandar Tun Razak",7.95,-45.2]]},
+];
+const ISSUES = [
+  "2026-10-30 · Garlic (China) at RM 0.56/kg, KL median RM 10.60: below 0.2× the median",
+  "2026-10-14 · Green spinach at RM 1.00/kg, KL median RM 7.16: below 0.2× the median",
+  "2026-10-25 · Red chilli (cili akar) at RM 110.99/kg, KL median RM 15.00: above 5× the median",
+];
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
+let token = 0, current = "Cucumber";
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+const rm = n => "RM " + n.toFixed(2);
+const MAX = 50; // % that fills half the bar area
+
+function drawMovers(){
+  const row = (m, dir) => `<div class="mv"><div class="name">${esc(m.en)}<small>${esc(m.ms)}</small></div>
+    <div class="axis"><div class="b ${dir}" data-w="${Math.abs(m.p)/MAX*50}"></div>
+    <span class="val" style="${dir === "up" ? "left" : "right"}:calc(50% + ${Math.abs(m.p)/MAX*50}% + 6px)">${m.p > 0 ? "+" : ""}${m.p.toFixed(1)}%</span></div>
+    <div class="tip">${rm(m.a)} → ${rm(m.b)} (${m.p > 0 ? "+" : ""}${m.p.toFixed(1)}%)</div></div>`;
+  $("up").innerHTML = UP.map(m => row(m, "up")).join("");
+  $("down").innerHTML = DOWN.map(m => row(m, "down")).join("");
+}
+function drawShops(){
+  $("shops").innerHTML = SHOPS.map(s => `<div class="shop"><h4>${esc(s.en)} <small>· KL median ${rm(s.med)}</small></h4><ol>${
+    s.list.map(([n,d,p,pc]) => `<li>${esc(n)}, ${esc(d)}: <b>${rm(p)}</b> <span class="pct">${pc.toFixed(1)}%</span></li>`).join("")}</ol></div>`).join("");
+}
+function drawIssues(){ $("issues").innerHTML = ISSUES.map(t => `<li>${esc(t)}</li>`).join(""); }
+
+function drawChart(name, animate){
+  current = name;
+  [...$("tabs").children].forEach(b => b.classList.toggle("on", b.dataset.n === name));
+  const pts = WEEKLY[name], W = 420, H = 220, L = 40, R = 12, T = 14, B = 30;
+  const vals = pts.map(p => p[1]).filter(v => v != null);
+  let lo = Math.floor(Math.min(...vals) - .5), hi = Math.ceil(Math.max(...vals) + .5);
+  const x = i => L + i * (W - L - R) / (pts.length - 1), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let g = "";
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++){
+    const v = lo + (hi - lo) * k / ticks;
+    g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8ef"/><text x="${L-6}" y="${y(v)+4}" font-size="10.5" text-anchor="end" fill="#5d6b7a">${v.toFixed(v % 1 ? 1 : 0)}</text>`;
+  }
+  pts.forEach((p,i) => { if (i % 2 === 0 || i === pts.length - 1) g += `<text x="${x(i)}" y="${H-10}" font-size="10.5" text-anchor="${i === pts.length - 1 ? "end" : i === 0 ? "start" : "middle"}" fill="#5d6b7a">${p[0].replace("-", "/")}</text>`; });
+  // Line segments, broken where a week has no median.
+  let d = "", pen = false;
+  pts.forEach((p,i) => { if (p[1] == null){ pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(p[1]).toFixed(1); pen = true; });
+  const color = UP.some(m => m.en.startsWith(name)) || name === "Spinach" ? "var(--up)" : "var(--down)";
+  g += `<path id="ln" d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p,i) => { if (p[1] != null) g += `<circle cx="${x(i)}" cy="${y(p[1])}" r="4" fill="${color}" stroke="#fff" stroke-width="2" class="pt" data-i="${i}"/>`; });
+  pts.forEach((p,i) => { g += `<rect x="${x(i) - (W-L-R)/(pts.length-1)/2}" y="${T}" width="${(W-L-R)/(pts.length-1)}" height="${H-T-B}" fill="transparent" class="hit" data-i="${i}"/>`; });
+  $("chart").innerHTML = g;
+  const ln = $("ln");
+  if (animate && ln.getTotalLength){
+    const len = ln.getTotalLength(); ln.style.strokeDasharray = len; ln.style.strokeDashoffset = len;
+    ln.getBoundingClientRect(); ln.style.transition = "stroke-dashoffset 1.2s ease-out"; ln.style.strokeDashoffset = 0;
+  }
+  const tip = $("ctip"), wrap = $("chartwrap");
+  $("chart").querySelectorAll(".hit").forEach(h => {
+    h.onmouseenter = () => {
+      const i = +h.dataset.i, p = pts[i], sc = wrap.clientWidth / W;
+      tip.textContent = "Week of " + p[0].replace("-", "/") + ": " + (p[1] == null ? "too few checks" : rm(p[1]));
+      tip.style.left = x(i) * sc + "px"; tip.style.top = (p[1] == null ? T : y(p[1])) * sc + "px"; tip.style.opacity = 1;
+    };
+    h.onmouseleave = () => tip.style.opacity = 0;
+  });
+}
+async function count(el, to, ms, fmt){
+  const steps = 24;
+  for (let k = 1; k <= steps; k++){ el.textContent = fmt(Math.round(to * k / steps)); await wait(ms / steps); }
+}
+function stage(n, state){ const s = $("s"+n); s.classList.remove("active","done"); if (state) s.classList.add(state); }
+
+function reset(){
+  token++;
+  drawMovers(); drawShops(); drawIssues();
+  [1,2,3,4].forEach(n => stage(n, null));
+  $("n1").textContent = "0"; $("n2").textContent = "0"; $("n3").textContent = "0 · 0"; $("n4").textContent = "0";
+  $("chart").innerHTML = "";
+  $("play").disabled = false;
+  $("status").textContent = "Ready. PriceCatcher files for Oct–Dec 2026.";
+}
+async function run(){
+  const my = ++token, alive = () => my === token, f = n => n.toLocaleString("en-MY");
+  $("play").disabled = true;
+  $("status").textContent = "Keeping shops in W.P. Kuala Lumpur, removing exact duplicates…"; stage(1, "active");
+  await count($("n1"), 363113, 1200, f); if (!alive()) return; stage(1, "done");
+
+  $("status").textContent = "Setting aside prices that look like typing errors…"; stage(2, "active");
+  await count($("n2"), 27, 700, f); if (!alive()) return;
+  for (const li of $("issues").children){ await wait(250); if (!alive()) return; li.classList.add("show"); }
+  stage(2, "done");
+
+  $("status").textContent = "Weekly median price per item…"; stage(3, "active");
+  for (let k = 1; k <= 24; k++){ $("n3").textContent = Math.round(180*k/24) + " · " + Math.round(304*k/24); await wait(30); }
+  if (!alive()) return;
+  drawChart(current, true); await wait(900); if (!alive()) return; stage(3, "done");
+
+  $("status").textContent = "Comparing the first 14 days with the last 14 days…"; stage(4, "active");
+  await count($("n4"), 244, 700, f); if (!alive()) return;
+  const bars = [...document.querySelectorAll(".mv")];
+  for (const mv of bars){
+    await wait(140); if (!alive()) return;
+    const b = mv.querySelector(".b"); b.style.width = b.dataset.w + "%";
+    mv.querySelector(".val").classList.add("show");
+  }
+  for (const li of document.querySelectorAll(".shop li")){ await wait(110); if (!alive()) return; li.classList.add("show"); }
+  stage(4, "done");
+  $("status").textContent = "Done: 244 items compared, 35 rising and 31 falling by more than 2%. Cucumber +46.8%, coconut milk −17.0%.";
+}
+
+$("tabs").innerHTML = Object.keys(WEEKLY).map(n => `<button class="tab" data-n="${n}">${n}</button>`).join("");
+[...$("tabs").children].forEach(b => b.onclick = () => drawChart(b.dataset.n, true));
+$("play").onclick = run;
+$("reset").onclick = reset;
+reset();
+</script>
+</body>
+</html>
